@@ -3,14 +3,22 @@ from datetime import datetime, timezone
 
 RISK_WORDS = {'fraud':8,'scam':8,'ponzi':10,'money laundering':9,'bribery':9,'corruption':8,'investigation':6,'probe':6,'charged':10,'indicted':10,'lawsuit':5,'fine':5,'penalty':5,'warning':5,'sanction':8,'arrest':8,'resigned':4,'restatement':6,'accounting':4,'default':7}
 
-def _text(s): return (s.get('title','')+' '+s.get('snippet','')).lower()
+def _text(s):
+    if isinstance(s, dict):
+        return (s.get('title','')+' '+s.get('snippet','')).lower()
+    return (getattr(s,'title','')+' '+getattr(s,'snippet','')).lower()
 
 def _date(s):
-    raw=s.get('published','') or ''
+    raw=(s.get('published','') if isinstance(s, dict) else getattr(s,'published','')) or ''
     for fmt in ('%Y%m%d%H%M%S','%a, %d %b %Y %H:%M:%S %Z'):
         try: return datetime.strptime(raw,fmt).replace(tzinfo=timezone.utc)
         except Exception: pass
     return None
+
+def _kind(s):
+    if isinstance(s, dict):
+        return s.get('kind') or 'unknown'
+    return getattr(s,'kind','unknown') or 'unknown'
 
 def build_forecast(result):
     sources=list(result.sources or [])
@@ -25,7 +33,7 @@ def build_forecast(result):
     rh=sum(any(k in _text(s) for k in RISK_WORDS) for _,s in recent)
     oh=sum(any(k in _text(s) for k in RISK_WORDS) for _,s in older)
     acceleration=max(-1.0,min(1.0,rh/max(1,len(recent))-oh/max(1,len(older))))
-    diversity=min(1.0,len(Counter(s.kind for s in sources))/5)
+    diversity=min(1.0,len({_kind(s) for s in sources})/5)
     network=min(1.0,len(result.network or [])/20)
     contradiction=min(1.0,len(result.contradictions or [])/5)
     base=float(result.risk.get('score',0) or 0)/100
