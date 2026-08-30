@@ -5,13 +5,17 @@ RISK_WORDS = {'fraud':8,'scam':8,'ponzi':10,'money laundering':9,'bribery':9,'co
 
 def _text(s):
     if isinstance(s, dict):
-        return (s.get('title','')+' '+s.get('snippet','')).lower()
-    return (getattr(s,'title','')+' '+getattr(s,'snippet','')).lower()
+        title = s.get('title') or ''
+        snippet = s.get('snippet') or ''
+    else:
+        title = getattr(s, 'title', '') or ''
+        snippet = getattr(s, 'snippet', '') or ''
+    return (str(title) + ' ' + str(snippet)).lower()
 
 def _date(s):
     raw=(s.get('published','') if isinstance(s, dict) else getattr(s,'published','')) or ''
     for fmt in ('%Y%m%d%H%M%S','%a, %d %b %Y %H:%M:%S %Z'):
-        try: return datetime.strptime(raw,fmt).replace(tzinfo=timezone.utc)
+        try: return datetime.strptime(str(raw),fmt).replace(tzinfo=timezone.utc)
         except Exception: pass
     return None
 
@@ -21,7 +25,7 @@ def _kind(s):
     return getattr(s,'kind','unknown') or 'unknown'
 
 def build_forecast(result):
-    sources=list(result.sources or [])
+    sources=list(getattr(result, 'sources', None) or [])
     counts=Counter()
     for s in sources:
         t=_text(s)
@@ -34,9 +38,10 @@ def build_forecast(result):
     oh=sum(any(k in _text(s) for k in RISK_WORDS) for _,s in older)
     acceleration=max(-1.0,min(1.0,rh/max(1,len(recent))-oh/max(1,len(older))))
     diversity=min(1.0,len({_kind(s) for s in sources})/5)
-    network=min(1.0,len(result.network or [])/20)
-    contradiction=min(1.0,len(result.contradictions or [])/5)
-    base=float(result.risk.get('score',0) or 0)/100
+    network=min(1.0,len(getattr(result, 'network', None) or [])/20)
+    contradiction=min(1.0,len(getattr(result, 'contradictions', None) or [])/5)
+    risk=getattr(result, 'risk', None) or {}
+    base=float(risk.get('score',0) or 0)/100 if isinstance(risk, dict) else 0.0
     confidence=min(.92,.35+.25*diversity+.20*min(1,len(sources)/30)+.20*abs(acceleration))
     index=max(0,min(100,100*(.55*base+.25*max(0,acceleration)+.12*network+.08*(1-contradiction))))
     level='HIGH' if index>=65 else 'ELEVATED' if index>=35 else 'LOW'
